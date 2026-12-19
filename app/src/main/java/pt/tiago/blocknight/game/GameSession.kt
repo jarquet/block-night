@@ -27,6 +27,8 @@ class GameSession(initial: GameState, startPhase: Phase = Phase.COUNTDOWN) {
 
     enum class Phase { PLAYING, PAUSED, COUNTDOWN, RESULT }
 
+    init { pt.tiago.blocknight.agentapi.AgentApiService.attach(this) }  // blocknight-agent API
+
     /** Queues [command] for the next tick. Returns false when the match is not running (countdown, pause, result). */
     fun command(command: Command): Boolean {
         if (phase != Phase.PLAYING) return false
@@ -98,6 +100,7 @@ class GameSession(initial: GameState, startPhase: Phase = Phase.COUNTDOWN) {
             }
             else -> Unit
         }
+        pt.tiago.blocknight.agentapi.AgentApiService.afterFrame(this)  // blocknight-agent API
         return drain()
     }
 

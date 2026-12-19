@@ -7,7 +7,7 @@ android {
     namespace = "pt.tiago.blocknight"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
-        applicationId = "pt.tiago.blocknight"
+        applicationId = "pt.tiago.blocknight.api"  // blocknight-agent mod: installs beside the F-Droid build
         minSdk = 26
         targetSdk = 36
         versionCode = 13
