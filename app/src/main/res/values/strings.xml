@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name" translatable="false">Block Night</string>
+    <string name="app_name" translatable="false">Block Night API</string>
     <string name="brand_block">Block</string>
     <string name="brand_night">Night</string>
     <string name="tagline">A city, floor by floor</string>
@@ -71,6 +71,8 @@
     <string name="free_ultra_caption">Most points in two minutes</string>
     <string name="free_zen">Zen</string>
     <string name="free_zen_caption">No losing · bottom rows vanish when you top out</string>
+    <string name="free_marquee">Marquee Board</string>
+    <string name="free_marquee_caption">A 20 × 40 board with small pieces · like Zen, seven rows vanish when you top out</string>
     <string name="free_over">Run over</string>
     <string name="free_level">Level</string>
     <string name="free_speed">Speed</string>

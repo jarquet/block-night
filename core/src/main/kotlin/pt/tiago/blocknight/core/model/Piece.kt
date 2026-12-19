@@ -1,11 +1,20 @@
 package pt.tiago.blocknight.core.model
 
-/** Os sete tetrominós. `code` é o valor guardado no tabuleiro (1..7) e é estável entre versões. */
+/**
+ * Os sete tetrominós e, só no Marquee Board (versão API), cinco peças pequenas. `code` é o valor guardado no
+ * tabuleiro (1..7; as pequenas 11..15, depois do lixo, betão e janela) e é estável entre versões.
+ */
 enum class PieceType(val code: Int) {
-    I(1), O(2), T(3), S(4), Z(5), J(6), L(7);
+    I(1), O(2), T(3), S(4), Z(5), J(6), L(7),
+    MONO(11), DOMINO(12), TRI_I(13), TRI_V(14), SPLIT(15);
 
     companion object {
-        fun fromLetter(letter: Char): PieceType = entries.first { it.name == letter.uppercase() }
+        /** As sete do jogo normal, pela ordem dos sacos. */
+        val TETROMINOES: List<PieceType> = entries.take(7)
+
+        fun fromLetter(letter: Char): PieceType = TETROMINOES.first { it.name == letter.uppercase() }
+
+        fun fromCode(code: Int): PieceType = entries.first { it.code == code }
     }
 }
 
@@ -21,6 +30,11 @@ object Srs {
         PieceType.Z to listOf("XX.", ".XX", "..."),
         PieceType.J to listOf("X..", "XXX", "..."),
         PieceType.L to listOf("..X", "XXX", "..."),
+        PieceType.MONO to listOf("...", ".X.", "..."),
+        PieceType.DOMINO to listOf("...", ".XX", "..."),
+        PieceType.TRI_I to listOf("...", "XXX", "..."),
+        PieceType.TRI_V to listOf(".X.", ".XX", "..."),
+        PieceType.SPLIT to listOf("...", "X.X", "..."),
     )
 
     private val shapes: Array<Array<IntArray>> = Array(PieceType.entries.size) { Array(4) { IntArray(0) } }
@@ -72,6 +86,11 @@ object Srs {
 
     fun spawnY(type: PieceType): Int = if (type == PieceType.O) 20 else 19
 
+    /** O mesmo num tabuleiro de outro tamanho: centrado, com a linha plana na primeira linha escondida. */
+    fun spawnX(type: PieceType, board: Board): Int = spawnX(type) + (board.width - Board.WIDTH) / 2
+
+    fun spawnY(type: PieceType, board: Board): Int = spawnY(type) + board.visible - Board.VISIBLE
+
     /**
      * Testes de kick para a transição from→to (0..3). Índice 0 é a própria posição; o primeiro teste
      * sem colisão vence. As tabelas seguem a especificação SRS (JLSTZ e I). O O não roda.
@@ -79,7 +98,7 @@ object Srs {
     fun kicks(type: PieceType, from: Int, to: Int): Array<IntArray> {
         require(type != PieceType.O)
         val key = (from and 3) * 4 + (to and 3)
-        return if (type == PieceType.I) I_KICKS[key] else JLSTZ_KICKS[key]
+        return if (type == PieceType.I) I_KICKS[key] else JLSTZ_KICKS[key]  // as pequenas usam os de JLSTZ
     }
 
     private val JLSTZ_KICKS: Array<Array<IntArray>> = Array(16) { emptyArray() }

@@ -27,24 +27,24 @@ object GameLayout {
      * Board cell size in whole pixels for the play area (side column, gap and frame included in the width).
      * Never below 1 px; the result always fits the area.
      */
-    fun cellPx(areaWidthPx: Float, areaHeightPx: Float, density: Float): Int {
-        val byWidth = (areaWidthPx - (SIDE_DP + GAP_DP + 2 * FRAME_DP) * density) / Board.WIDTH
-        val byHeight = (areaHeightPx - 2 * FRAME_DP * density) / Board.VISIBLE
+    fun cellPx(areaWidthPx: Float, areaHeightPx: Float, density: Float, cols: Int = Board.WIDTH, rows: Int = Board.VISIBLE): Int {
+        val byWidth = (areaWidthPx - (SIDE_DP + GAP_DP + 2 * FRAME_DP) * density) / cols
+        val byHeight = (areaHeightPx - 2 * FRAME_DP * density) / rows
         return floor(min(byWidth, byHeight)).toInt().coerceAtLeast(1)
     }
 
     /** Width of the board row (framed board, gap and side column) in pixels. */
-    fun rowWidthPx(cellPx: Int, density: Float): Float =
-        cellPx * Board.WIDTH + (2 * FRAME_DP + GAP_DP + SIDE_DP) * density
+    fun rowWidthPx(cellPx: Int, density: Float, cols: Int = Board.WIDTH): Float =
+        cellPx * cols + (2 * FRAME_DP + GAP_DP + SIDE_DP) * density
 
     /**
      * Horizontal centre of the board in play-area coordinates, with the row centred in the area. The whole
      * play area takes gestures, so a tap is read against the board's centre, not the area's.
      */
-    fun boardCenterX(areaWidthPx: Float, cellPx: Int, density: Float, leftHanded: Boolean): Float {
-        val rowLeft = (areaWidthPx - rowWidthPx(cellPx, density)) / 2f
+    fun boardCenterX(areaWidthPx: Float, cellPx: Int, density: Float, leftHanded: Boolean, cols: Int = Board.WIDTH): Float {
+        val rowLeft = (areaWidthPx - rowWidthPx(cellPx, density, cols)) / 2f
         val boardLeft = rowLeft + (if (leftHanded) (SIDE_DP + GAP_DP) * density else 0f) + FRAME_DP * density
-        return boardLeft + cellPx * Board.WIDTH / 2f
+        return boardLeft + cellPx * cols / 2f
     }
 
     /** Next pieces actually shown: at most 3 on screens shorter than 640 dp (DESIGN §4). */
@@ -88,6 +88,7 @@ object GameLayout {
     const val DANGER_ROW = 16
 
     fun inDanger(board: Board): Boolean {
+        if (board.visible != Board.VISIBLE) return false  // Marquee Board: reaching the top only scrolls
         for (y in DANGER_ROW until Board.VISIBLE) for (x in 0 until Board.WIDTH) {
             if (board.get(x, y) != Cell.EMPTY) return true
         }

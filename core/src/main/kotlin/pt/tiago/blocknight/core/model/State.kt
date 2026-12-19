@@ -1,7 +1,14 @@
 package pt.tiago.blocknight.core.model
 
 /** Modos do motor. Campanha, Sprint e Ultra usam objetivo ou tempo; Zen e Maratona não perdem por topo. */
-enum class Mode { CAMPAIGN, MARATHON, SPRINT, ULTRA, ZEN }
+enum class Mode {
+    CAMPAIGN, MARATHON, SPRINT, ULTRA, ZEN,
+    /** Só na versão API: tabuleiro 20 × 40, peças pequenas, sem fim como o Zen (ver o README do agente). */
+    MARQUEE;
+
+    /** Sem derrota: um topo atingido remove as linhas de baixo. */
+    val endless: Boolean get() = this == ZEN || this == MARQUEE
+}
 
 /** Objetivos de vitória (PLANO §5.2). Os valores são os contratos do conteúdo certificado. */
 sealed interface Objective {

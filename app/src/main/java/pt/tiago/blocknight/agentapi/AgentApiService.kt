@@ -159,6 +159,10 @@ class AgentApiService : Service() {
             putString("mode", st.rules.mode.name)
             putInt("speed", st.level)
             putIntArray("board", st.board.toIntArray())  // width x height, row-major from the bottom, 0 = empty, 1..7 = pieces
+            // 10 x 40 (20 visible) except Marquee Board, 20 x 80 (40 visible), whose small pieces are 11..15.
+            putInt("width", st.board.width)
+            putInt("height", st.board.height)
+            putInt("visible", st.board.visible)
             st.active?.let { putString("active", it.type.name); putIntArray("activePos", intArrayOf(it.rot, it.x, it.y)) }
             st.hold?.let { putString("hold", it.name) }
             putBoolean("holdUsed", st.holdUsed)

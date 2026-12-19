@@ -28,7 +28,7 @@ class RandomnessTest {
         for (seed in listOf(1L, 99L, -5L)) {
             for (bag in 0 until 1000) {
                 val piece = BagRandomizer.bagPermutation(seed, bag)
-                assertEquals(PieceType.entries.toSet(), piece.toSet())
+                assertEquals(PieceType.TETROMINOES.toSet(), piece.toSet())
                 assertEquals(7, piece.size)
             }
         }

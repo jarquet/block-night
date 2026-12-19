@@ -69,5 +69,7 @@ object ModeKeys {
     const val SPRINT = "sprint"
     const val ULTRA = "ultra"
     const val ZEN = "zen"
+    /** Só na versão API: tabuleiro 20 × 40 para o letreiro do agente; sem estatísticas nem jogo guardado. */
+    const val MARQUEE = "marquee"
     const val DAILY_HISTORY_LIMIT = 270
 }

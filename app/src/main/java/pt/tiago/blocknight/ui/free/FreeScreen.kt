@@ -47,6 +47,7 @@ fun FreeScreen(
 ) {
     var marathonLevel by rememberSaveable { mutableIntStateOf(1) }
     var zenSpeed by rememberSaveable { mutableIntStateOf(1) }
+    var marqueeSpeed by rememberSaveable { mutableIntStateOf(1) }
     val marathonBest = profile.modes[ModeKeys.marathon(marathonLevel)] ?: ModeRecord()
     val sprint = profile.modes[ModeKeys.SPRINT] ?: ModeRecord()
     val ultra = profile.modes[ModeKeys.ULTRA] ?: ModeRecord()
@@ -91,6 +92,13 @@ fun FreeScreen(
             stepper = StepperValue(stringResource(R.string.free_speed), zenSpeed, 1, 10) { zenSpeed = it },
             onPlay = { onPlay(ModeKeys.ZEN, zenSpeed, false) },
         )
+        ModeCard(
+            title = stringResource(R.string.free_marquee),
+            caption = stringResource(R.string.free_marquee_caption),
+            best = "",
+            stepper = StepperValue(stringResource(R.string.free_speed), marqueeSpeed, 1, 10) { marqueeSpeed = it },
+            onPlay = { onPlay(ModeKeys.MARQUEE, marqueeSpeed, false) },
+        )
     }
 }
 
@@ -133,5 +141,6 @@ private fun modeName(mode: String): String = when {
     mode == "marathon" -> stringResource(R.string.free_marathon)
     mode == ModeKeys.SPRINT -> stringResource(R.string.free_sprint)
     mode == ModeKeys.ULTRA -> stringResource(R.string.free_ultra)
+    mode == ModeKeys.MARQUEE -> stringResource(R.string.free_marquee)
     else -> stringResource(R.string.free_zen)
 }

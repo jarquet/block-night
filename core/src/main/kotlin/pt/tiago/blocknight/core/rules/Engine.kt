@@ -36,7 +36,8 @@ object Engine {
     const val SOFT_DROP_MULTIPLIER = 20
     const val ULTRA_TICKS = 7200L
     private const val ZEN_CLEAR_ROWS = 10
-    private const val VISIBLE_TOP = Board.VISIBLE
+    /** Marquee Board (versão API): um topo atingido remove 7 linhas, cerca de uma letra. */
+    const val MARQUEE_CLEAR_ROWS = 7
 
     fun newGame(rules: Rules): GameState {
         val initial = GameState(
@@ -250,7 +251,7 @@ object Engine {
         while (i < cells.size) {
             val cx = x + cells[i]
             val cy = y + cells[i + 1]
-            if (cx < 0 || cx >= Board.WIDTH || cy < 0 || cy >= Board.HEIGHT) return false
+            if (cx < 0 || cx >= board.width || cy < 0 || cy >= board.height) return false
             if (board.get(cx, cy) != Cell.EMPTY) return false
             i += 2
         }
@@ -266,12 +267,12 @@ object Engine {
         while (true) {
             val type = BagRandomizer.pieceAt(s.rules, s.nextIndex)
             s = s.copy(nextIndex = s.nextIndex + 1)
-            val base = ActivePiece(type, 0, Srs.spawnX(type), Srs.spawnY(type))
+            val base = ActivePiece(type, 0, Srs.spawnX(type, s.board), Srs.spawnY(type, s.board))
             if (canPlace(s.board, base)) {
                 return placeNewPiece(s, base, events)
             }
             attempts++
-            if (s.rules.mode == Mode.ZEN && attempts <= 4) {
+            if (s.rules.mode.endless && attempts <= 4) {
                 s = clearBottomRowsForZen(s, events)
                 s = s.copy(nextIndex = s.nextIndex - 1)
                 continue
@@ -329,7 +330,7 @@ object Engine {
         if (previous == null) {
             return spawn(s0.copy(active = null), events)
         }
-        val base = ActivePiece(previous, 0, Srs.spawnX(previous), Srs.spawnY(previous))
+        val base = ActivePiece(previous, 0, Srs.spawnX(previous, s0.board), Srs.spawnY(previous, s0.board))
         if (!canPlace(s0.board, base)) return end(s0.copy(active = null), Outcome.Lost(LossReason.BLOCK_OUT), events)
         return placeNewPiece(s0, base, events)
     }
@@ -350,14 +351,14 @@ object Engine {
         val spin = detectSpin(state.board, piece, state.lastWasRotation, state.lastKick)
         val placedCells = placeCells(state.board, piece)
 
-        val topReached = pieceCellsAll(piece) { _, y -> y >= VISIBLE_TOP }
+        val topReached = pieceCellsAll(piece) { _, y -> y >= state.board.visible }
         var board = placedCells
-        val fullRows = (0 until Board.HEIGHT).filter { board.isRowFull(it) }
+        val fullRows = (0 until board.height).filter { board.isRowFull(it) }
         val crackRows = fullRows.filter { board.rowContains(it, Cell.CONCRETE) }
         val clearRows = fullRows.filter { !board.rowContains(it, Cell.CONCRETE) }
         var crackedCells = 0
         if (crackRows.isNotEmpty()) {
-            crackedCells = crackRows.sumOf { y -> (0 until Board.WIDTH).count { x -> board.get(x, y) == Cell.CONCRETE } }
+            crackedCells = crackRows.sumOf { y -> (0 until board.width).count { x -> board.get(x, y) == Cell.CONCRETE } }
             board = board.edit { cells ->
                 for (y in crackRows) for (x in 0 until Board.WIDTH) {
                     val i = y * Board.WIDTH + x
@@ -370,7 +371,7 @@ object Engine {
             }
             events += Event.Cracked(crackRows.size)
         }
-        val targetsInCleared = clearRows.sumOf { y -> (0 until Board.WIDTH).count { x -> board.get(x, y) == Cell.TARGET } }
+        val targetsInCleared = clearRows.sumOf { y -> (0 until board.width).count { x -> board.get(x, y) == Cell.TARGET } }
         val n = clearRows.size
         if (n > 0) board = removeRows(board, clearRows)
 
@@ -434,7 +435,7 @@ object Engine {
         )
         events += Event.Locked(piece.type, spin)
 
-        if (topReached && mode == Mode.ZEN) {
+        if (topReached && mode.endless) {
             s = clearBottomRowsForZen(s, events)
         }
         var overflow = false
@@ -446,7 +447,7 @@ object Engine {
         if (objectiveMet(s)) {
             return end(s, Outcome.Won, events)
         }
-        if (mode == Mode.ZEN) return s
+        if (mode.endless) return s
         if (topReached) return end(s, Outcome.Lost(LossReason.LOCK_OUT), events)
         if (overflow) return end(s, Outcome.Lost(LossReason.GARBAGE_OVERFLOW), events)
         val budget = s.rules.maxPieces
@@ -483,7 +484,7 @@ object Engine {
         val cx = piece.x + 1
         val cy = piece.y + 1
         fun occupied(x: Int, y: Int): Boolean =
-            x < 0 || x >= Board.WIDTH || y < 0 || (y < Board.HEIGHT && board.get(x, y) != Cell.EMPTY)
+            x < 0 || x >= board.width || y < 0 || (y < board.height && board.get(x, y) != Cell.EMPTY)
         val corners = listOf(cx - 1 to cy - 1, cx + 1 to cy - 1, cx - 1 to cy + 1, cx + 1 to cy + 1)
         val occupiedCorners = corners.count { (x, y) -> occupied(x, y) }
         if (occupiedCorners < 3) return SpinKind.NONE
@@ -508,7 +509,7 @@ object Engine {
             while (i < cells.size) {
                 val x = piece.x + cells[i]
                 val y = piece.y + cells[i + 1]
-                arr[y * Board.WIDTH + x] = piece.type.code
+                arr[y * board.width + x] = piece.type.code
                 i += 2
             }
         }
@@ -526,19 +527,21 @@ object Engine {
 
     /** Remove as linhas indicadas e faz descer as de cima. `rows` tem de estar ordenado. */
     internal fun removeRows(board: Board, rows: List<Int>): Board {
-        val keep = (0 until Board.HEIGHT).filter { it !in rows }
+        val keep = (0 until board.height).filter { it !in rows }
+        val w = board.width
         return board.edit { arr ->
             val source = board.toIntArray()
             java.util.Arrays.fill(arr, Cell.EMPTY)
             keep.forEachIndexed { newY, oldY ->
-                System.arraycopy(source, oldY * Board.WIDTH, arr, newY * Board.WIDTH, Board.WIDTH)
+                System.arraycopy(source, oldY * w, arr, newY * w, w)
             }
         }
     }
 
     private fun clearBottomRowsForZen(state: GameState, events: MutableList<Event>): GameState {
-        val rows = (0 until ZEN_CLEAR_ROWS).toList()
-        events += Event.ZenCleared(ZEN_CLEAR_ROWS)
+        val n = if (state.rules.mode == Mode.MARQUEE) MARQUEE_CLEAR_ROWS else ZEN_CLEAR_ROWS
+        val rows = (0 until n).toList()
+        events += Event.ZenCleared(n)
         return state.copy(
             board = removeRows(state.board, rows),
             zenClears = state.zenClears + 1,

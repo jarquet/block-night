@@ -71,6 +71,8 @@
     <string name="free_ultra_caption">O máximo de pontos em dois minutos</string>
     <string name="free_zen">Zen</string>
     <string name="free_zen_caption">Sem perder · as linhas de baixo desaparecem ao bloquear</string>
+    <string name="free_marquee">Marquee Board</string>
+    <string name="free_marquee_caption">Tabuleiro de 20 × 40 com peças pequenas · como no Zen, sete linhas desaparecem ao bloquear</string>
     <string name="free_over">Partida terminada</string>
     <string name="free_level">Nível</string>
     <string name="free_speed">Velocidade</string>

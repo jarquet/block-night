@@ -32,6 +32,12 @@ fun pieceColor(type: PieceType): Color = when (type) {
     PieceType.Z -> BlockNightColors.Pink
     PieceType.J -> BlockNightColors.Blue
     PieceType.L -> BlockNightColors.Orange
+    // Marquee Board's small pieces: the colours of their nearest tetromino.
+    PieceType.MONO -> BlockNightColors.Accent
+    PieceType.DOMINO -> BlockNightColors.Green
+    PieceType.TRI_I -> BlockNightColors.Cyan
+    PieceType.TRI_V -> BlockNightColors.Orange
+    PieceType.SPLIT -> BlockNightColors.Pink
 }
 
 /**
@@ -48,17 +54,17 @@ fun BoardCanvas(
     modifier: Modifier = Modifier,
 ) {
     // `redraw` changes every frame: drawing re-reads the logical state, which is not a Compose State.
-    val width = cellSize * Board.WIDTH
-    val height = cellSize * Board.VISIBLE
+    val width = cellSize * board.width
+    val height = cellSize * board.visible
     Canvas(modifier = modifier.size(width, height)) {
         // The caller sizes cells in whole pixels; rounding removes float noise from the dp round trip.
         val cell = cellSize.toPx().roundToInt().toFloat()
-        drawWell(cell)
+        drawWell(cell, board.width, board.visible)
         drawBoard(board, cell)
         if (active != null) {
             val ghost = ghostOf(board, active)
-            drawPiece(active, ghost, cell, ghost = true)
-            drawPiece(active, active, cell, ghost = false)
+            drawPiece(active, ghost, cell, ghost = true, board)
+            drawPiece(active, active, cell, ghost = false, board)
         }
     }
 }
@@ -69,24 +75,24 @@ private fun ghostOf(board: Board, piece: ActivePiece): ActivePiece {
     return p
 }
 
-private fun DrawScope.drawWell(cell: Float) {
-    val w = Board.WIDTH * cell
-    val h = Board.VISIBLE * cell
+private fun DrawScope.drawWell(cell: Float, cols: Int, rows: Int) {
+    val w = cols * cell
+    val h = rows * cell
     drawRect(color = BlockNightColors.BackgroundDeep.copy(alpha = 0.75f), size = Size(w, h))
     val grid = BlockNightColors.Line.copy(alpha = 0.12f)
-    for (x in 1 until Board.WIDTH) drawLine(grid, Offset(x * cell, 0f), Offset(x * cell, h), strokeWidth = 1f)
-    for (y in 1 until Board.VISIBLE) drawLine(grid, Offset(0f, y * cell), Offset(w, y * cell), strokeWidth = 1f)
+    for (x in 1 until cols) drawLine(grid, Offset(x * cell, 0f), Offset(x * cell, h), strokeWidth = 1f)
+    for (y in 1 until rows) drawLine(grid, Offset(0f, y * cell), Offset(w, y * cell), strokeWidth = 1f)
     drawRect(color = BlockNightColors.Line, size = Size(w, h), style = Stroke(width = 1.dp.toPx()))
 }
 
 private fun DrawScope.drawBoard(board: Board, cell: Float) {
-    for (y in 0 until Board.VISIBLE) for (x in 0 until Board.WIDTH) {
+    for (y in 0 until board.visible) for (x in 0 until board.width) {
         val value = board.get(x, y)
         if (value == Cell.EMPTY) continue
         val left = x * cell
-        val top = (Board.VISIBLE - 1 - y) * cell
+        val top = (board.visible - 1 - y) * cell
         when {
-            Cell.isMino(value) -> drawWindowBlock(pieceColor(PieceType.entries[value - 1]), left, top, cell, 1f)
+            Cell.isMino(value) -> drawWindowBlock(pieceColor(PieceType.fromCode(value)), left, top, cell, 1f)
             value == Cell.GARBAGE -> drawGarbage(left, top, cell)
             value == Cell.CONCRETE -> drawConcrete(left, top, cell)
             value == Cell.TARGET -> {
@@ -97,16 +103,16 @@ private fun DrawScope.drawBoard(board: Board, cell: Float) {
     }
 }
 
-private fun DrawScope.drawPiece(piece: ActivePiece, at: ActivePiece, cell: Float, ghost: Boolean) {
+private fun DrawScope.drawPiece(piece: ActivePiece, at: ActivePiece, cell: Float, ghost: Boolean, board: Board) {
     val cells = Srs.cells(piece.type, at.rot)
     val color = pieceColor(piece.type)
     var i = 0
     while (i < cells.size) {
         val x = at.x + cells[i]
         val y = at.y + cells[i + 1]
-        if (y in 0 until Board.VISIBLE && x in 0 until Board.WIDTH) {
+        if (y in 0 until board.visible && x in 0 until board.width) {
             val left = x * cell
-            val top = (Board.VISIBLE - 1 - y) * cell
+            val top = (board.visible - 1 - y) * cell
             if (ghost) {
                 drawRoundRect(
                     color = color.copy(alpha = 0.08f),

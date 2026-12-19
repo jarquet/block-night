@@ -209,13 +209,15 @@ private fun SessionHost(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val areaWidthPx = constraints.maxWidth.toFloat()
-                    val cellPx = GameLayout.cellPx(areaWidthPx, constraints.maxHeight.toFloat(), density.density)
+                    val cols = state.board.width
+                    val rows = state.board.visible
+                    val cellPx = GameLayout.cellPx(areaWidthPx, constraints.maxHeight.toFloat(), density.density, cols, rows)
                     val cellDp: Dp = with(density) { cellPx.toDp() }
-                    val boardHeight = cellDp * Board.VISIBLE + (GameLayout.FRAME_DP * 2).dp
-                    val gestures = remember(cellPx, areaWidthPx, leftHanded) {
+                    val boardHeight = cellDp * rows + (GameLayout.FRAME_DP * 2).dp
+                    val gestures = remember(cellPx, areaWidthPx, leftHanded, cols) {
                         GestureMapper(
                             cellWidthPx = cellPx.toFloat(),
-                            boardCenterX = GameLayout.boardCenterX(areaWidthPx, cellPx, density.density, leftHanded),
+                            boardCenterX = GameLayout.boardCenterX(areaWidthPx, cellPx, density.density, leftHanded, cols),
                             densityPx = density.density,
                         )
                     }
@@ -246,7 +248,7 @@ private fun SessionHost(
                                 )
                                 .padding(GameLayout.FRAME_DP.dp),
                         ) {
-                            Box(modifier = Modifier.size(cellDp * Board.WIDTH, cellDp * Board.VISIBLE)) {
+                            Box(modifier = Modifier.size(cellDp * cols, cellDp * rows)) {
                                 BoardCanvas(board = state.board, active = state.active, cellSize = cellDp, redraw = now)
                                 LabelOverlay(labels.visible(now), state, cellDp)
                                 session.countdownDigit()?.let { digit ->
@@ -534,9 +536,9 @@ private fun LabelOverlay(label: ClearLabel?, state: GameState, cell: Dp) {
             else -> stringResource(R.string.label_tspin)
         }
     }
-    val pieceHigh = (state.active?.y ?: 0) >= Board.VISIBLE * 2 / 3
+    val pieceHigh = (state.active?.y ?: 0) >= state.board.visible * 2 / 3
     Box(
-        modifier = Modifier.size(cell * Board.WIDTH, cell * Board.VISIBLE),
+        modifier = Modifier.size(cell * state.board.width, cell * state.board.visible),
         contentAlignment = if (pieceHigh) Alignment.BottomCenter else Alignment.TopCenter,
     ) {
         Text(

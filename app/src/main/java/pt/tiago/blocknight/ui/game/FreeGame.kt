@@ -52,11 +52,16 @@ object FreeRules {
             "marathon" -> base.copy(mode = Mode.MARATHON)
             ModeKeys.SPRINT -> base.copy(mode = Mode.SPRINT, speedLevel = 1, objective = Objective.Lines(40))
             ModeKeys.ULTRA -> base.copy(mode = Mode.ULTRA, speedLevel = 1)
+            ModeKeys.MARQUEE -> base.copy(mode = Mode.MARQUEE, initialBoard = Board.empty(MARQUEE_WIDTH, MARQUEE_ROWS))
             else -> base
         }
     }
 
     fun newSeed(): Long = Random().nextLong()
+
+    /** Marquee Board: 20 columns, 40 visible rows (ADR 0011 in the agent's repository). */
+    const val MARQUEE_WIDTH = 20
+    const val MARQUEE_ROWS = 40
 
     /** Formata ticks como m:ss.cc (60 Hz). */
     fun clock(ticks: Long): String {
@@ -114,6 +119,7 @@ fun FreeGame(
         "marathon" -> stringResource(R.string.free_marathon)
         ModeKeys.SPRINT -> stringResource(R.string.free_sprint)
         ModeKeys.ULTRA -> stringResource(R.string.free_ultra)
+        ModeKeys.MARQUEE -> stringResource(R.string.free_marquee)
         else -> stringResource(R.string.free_zen)
     }
     val config = HostConfig(
@@ -124,7 +130,7 @@ fun FreeGame(
         subtitle = { state ->
             when (mode) {
                 "marathon" -> stringResource(R.string.free_hud_level, state.level)
-                ModeKeys.ZEN -> stringResource(R.string.free_hud_speed, state.level)
+                ModeKeys.ZEN, ModeKeys.MARQUEE -> stringResource(R.string.free_hud_speed, state.level)
                 else -> ""
             }
         },
@@ -138,7 +144,8 @@ fun FreeGame(
         },
         showHint = false,
         save = { state ->
-            runCatching { store.write(FreeSession(sessionId, mode, startLevel, seed, GameSnapshot.of(state))) }
+            // Marquee Board is not saved: a snapshot holds a standard 10 x 40 board.
+            if (mode != ModeKeys.MARQUEE) runCatching { store.write(FreeSession(sessionId, mode, startLevel, seed, GameSnapshot.of(state))) }
         },
         clear = { store.clear() },
         settings = settings,
