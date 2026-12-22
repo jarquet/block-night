@@ -94,4 +94,12 @@ class GameLayoutTest {
         assertFalse(GameLayout.inDanger(Board.empty().withCell(0, 15, Cell.GARBAGE)))
         assertTrue(GameLayout.inDanger(Board.empty().withCell(0, 16, Cell.GARBAGE)))
     }
+
+    @Test
+    fun `long counters get a smaller font so they fit`() {
+        assertEquals(20f, GameLayout.counterFontSp("999999".length), 0f)
+        assertEquals(17f, GameLayout.counterFontSp("12345678".length), 0f)
+        assertEquals(14f, GameLayout.counterFontSp("1000000000".length), 0f)  // a billion-point Marathon
+        assertEquals(12f, GameLayout.counterFontSp("12345678901".length), 0f)
+    }
 }

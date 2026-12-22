@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -392,12 +393,14 @@ private fun Header(title: String, subtitle: String, counter: Counter?, onPause: 
                 )
             }
         }
-        Column(modifier = Modifier.width(64.dp), horizontalAlignment = Alignment.End) {
+        Column(modifier = Modifier.widthIn(min = GameLayout.COUNTER_MIN_DP.dp), horizontalAlignment = Alignment.End) {
             if (counter != null) {
+                val size = GameLayout.counterFontSp(counter.value.length)
                 Text(
                     text = counter.value,
-                    style = MaterialTheme.typography.titleLarge.copy(color = BlockNightColors.TextStrong, fontSize = 20.sp, lineHeight = 24.sp),
+                    style = MaterialTheme.typography.titleLarge.copy(color = BlockNightColors.TextStrong, fontSize = size.sp, lineHeight = 24.sp),
                     maxLines = 1,
+                    softWrap = false,
                 )
                 Text(
                     text = counter.caption,

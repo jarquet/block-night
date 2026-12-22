@@ -12,6 +12,19 @@ import pt.tiago.blocknight.core.model.Srs
  * Every size that reaches the canvas is a whole number of pixels, so grid lines never blur.
  */
 object GameLayout {
+    /**
+     * Font size (sp) of the header's counter: 20 sp up to six characters, smaller for longer values, so a
+     * Marathon score in the hundreds of millions or billions still fits instead of being cut off.
+     */
+    fun counterFontSp(length: Int): Float = when {
+        length <= 6 -> 20f
+        length <= 8 -> 17f
+        length <= 10 -> 14f
+        else -> 12f
+    }
+
+    /** Smallest width of the header's counter column; it grows to fit longer values. */
+    const val COUNTER_MIN_DP = 64f
     /** One side column (Hold, Next and stats together), on the right or, left-handed, on the left. */
     const val SIDE_DP = 52f
     const val GAP_DP = 6f
