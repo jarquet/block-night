@@ -140,7 +140,8 @@ fun AppRoot(app: App) {
 
     fun commitFree(result: FreeResult): Boolean {
         val saved = persist(FreeReducer.apply(profile, result))
-        if (saved) {
+        // Clear the Free play save only if it is this run's (a Marquee Board result must not clear a Marathon).
+        if (saved && container.free.read()?.sessionId == result.sessionId) {
             container.free.clear()
             freeSave = null
         }

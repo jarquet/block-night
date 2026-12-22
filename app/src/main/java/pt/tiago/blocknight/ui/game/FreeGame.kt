@@ -147,7 +147,9 @@ fun FreeGame(
             // Marquee Board is not saved: a snapshot holds a standard 10 x 40 board.
             if (mode != ModeKeys.MARQUEE) runCatching { store.write(FreeSession(sessionId, mode, startLevel, seed, GameSnapshot.of(state))) }
         },
-        clear = { store.clear() },
+        // Free play has one save. Only clear it when it holds this run: restarting a Marquee Board game,
+        // which is never saved, must not throw away a saved Marathon.
+        clear = { if (store.read()?.sessionId == sessionId) store.clear() },
         settings = settings,
         onFinished = { state -> onFinished(toResult(state)) },
     )
