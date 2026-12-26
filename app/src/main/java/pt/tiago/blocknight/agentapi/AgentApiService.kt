@@ -3,7 +3,9 @@ package pt.tiago.blocknight.agentapi
 import android.app.Activity
 import android.app.Application
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -41,13 +43,39 @@ class AgentApiService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         client = null
+        unlinkAgent()
         updateScreenOn(false)
         return false
     }
 
+    // An agent that runs in the background is scheduled as background work: on Samsung it gets the small
+    // cores only, and throttling slows those most. Binding to the agent's link service (if it has one) marks
+    // it as working for the app on screen, so Android schedules it with the game.
+    private var link: ServiceConnection? = null
+
+    private fun linkAgent(uid: Int) {
+        unlinkAgent()
+        val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull() ?: return
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(n: ComponentName?, b: IBinder?) {}
+            override fun onServiceDisconnected(n: ComponentName?) {}
+        }
+        val ok = try {
+            bindService(Intent(ACTION_AGENT_LINK).setPackage(pkg), conn, BIND_AUTO_CREATE or BIND_IMPORTANT)
+        } catch (_: SecurityException) { false }
+        if (ok) link = conn else try { unbindService(conn) } catch (_: Exception) {}
+    }
+
+    private fun unlinkAgent() {
+        link?.let { try { unbindService(it) } catch (_: Exception) {} }
+        link = null
+    }
+
+    override fun onDestroy() { unlinkAgent(); super.onDestroy() }
+
     private fun handle(msg: Message) {
         when (msg.what) {
-            MSG_REGISTER -> { client = msg.replyTo; lastSent = null; publishNow() }
+            MSG_REGISTER -> { client = msg.replyTo; lastSent = null; linkAgent(msg.sendingUid); publishNow() }
             MSG_COMMANDS -> {
                 val s = session?.get() ?: return
                 val seq = msg.data.getLong("seq", -1)
@@ -70,6 +98,8 @@ class AgentApiService : Service() {
         const val MSG_REGISTER = 1
         const val MSG_COMMANDS = 2
         const val MSG_STATE = 3
+        /** An agent's optional service for [linkAgent]: bound while the agent is connected. */
+        const val ACTION_AGENT_LINK = "pt.tiago.blocknight.api.AGENT_LINK"
 
         private var session: WeakReference<GameSession>? = null
         private var client: Messenger? = null
