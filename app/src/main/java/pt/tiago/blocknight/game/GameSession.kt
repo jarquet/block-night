@@ -36,6 +36,12 @@ class GameSession(initial: GameState, startPhase: Phase = Phase.COUNTDOWN) {
         return true
     }
 
+    /** Player vs Adversary: the agent's pick for queue position [position]. False if that position is not open. */
+    fun pick(position: Int, type: pt.tiago.blocknight.core.model.PieceType): Boolean {
+        state = Engine.deal(state, position, type) ?: return false
+        return true
+    }
+
     fun pause() {
         if (phase == Phase.PLAYING || phase == Phase.COUNTDOWN) {
             phase = Phase.PAUSED

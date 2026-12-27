@@ -73,6 +73,15 @@
     <string name="free_zen_caption">No losing · bottom rows vanish when you top out</string>
     <string name="free_marquee">Marquee Board</string>
     <string name="free_marquee_caption">A 20 × 40 board with small pieces · like Zen, seven rows vanish when you top out</string>
+    <string name="free_adversary">Player vs Adversary</string>
+    <string name="free_adversary_caption">For the agent: one model picks the pieces, the other places them. The Player wins by placing %1$d</string>
+    <string name="match_threshold">Threshold</string>
+    <string name="match_tally">Player %1$d · Adversary %2$d</string>
+    <string name="match_cap_caption">of %1$d pieces</string>
+    <string name="match_player_wins">The Player wins</string>
+    <string name="match_adversary_wins">The Adversary wins</string>
+    <string name="match_adversary_picks">Adversary picks · threshold %1$s · barred: %2$s</string>
+    <string name="match_player_picks">Penalty: the Player picks the next %1$d</string>
     <string name="free_over">Run over</string>
     <string name="free_level">Level</string>
     <string name="free_speed">Speed</string>

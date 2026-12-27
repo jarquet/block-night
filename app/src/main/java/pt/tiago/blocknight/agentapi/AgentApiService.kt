@@ -16,7 +16,10 @@ import android.os.RemoteException
 import android.view.WindowManager
 import pt.tiago.blocknight.core.model.Command
 import pt.tiago.blocknight.core.model.GameState
+import pt.tiago.blocknight.core.model.PieceType
 import pt.tiago.blocknight.core.random.BagRandomizer
+import pt.tiago.blocknight.core.rules.Engine
+import pt.tiago.blocknight.core.rules.MatchRule
 import pt.tiago.blocknight.game.GameSession
 import java.lang.ref.WeakReference
 
@@ -31,6 +34,8 @@ import java.lang.ref.WeakReference
  * Messages (android.os.Messenger):
  * - client -> game: [MSG_REGISTER] (replyTo = the client's Messenger), [MSG_COMMANDS] (data "commands":
  *   String[] of [Command] names, applied in order within the next tick, plus "seq": the state seq they answer).
+ *   In a Player vs Adversary match also [MSG_PICK] (data "position": the state's "openPick", "shape": a piece's
+ *   name), which deals that piece into Next. A pick for a position that is not open is dropped.
  * - game -> client: [MSG_STATE] with [stateBundle].
  */
 class AgentApiService : Service() {
@@ -75,6 +80,11 @@ class AgentApiService : Service() {
 
     private fun handle(msg: Message) {
         when (msg.what) {
+            MSG_PICK -> {
+                val shape = msg.data.getString("shape")
+                val type = PieceType.TETROMINOES.firstOrNull { it.name == shape } ?: return
+                session?.get()?.pick(msg.data.getInt("position", -1), type)
+            }
             MSG_REGISTER -> { client = msg.replyTo; lastSent = null; linkAgent(msg.sendingUid); publishNow() }
             MSG_COMMANDS -> {
                 val s = session?.get() ?: return
@@ -98,6 +108,7 @@ class AgentApiService : Service() {
         const val MSG_REGISTER = 1
         const val MSG_COMMANDS = 2
         const val MSG_STATE = 3
+        const val MSG_PICK = 4
         /** An agent's optional service for [linkAgent]: bound while the agent is connected. */
         const val ACTION_AGENT_LINK = "pt.tiago.blocknight.api.AGENT_LINK"
 
@@ -183,6 +194,10 @@ class AgentApiService : Service() {
             try { c.send(msg) } catch (_: RemoteException) { client = null; updateScreenOn(false) }
         }
 
+        /** The pieces after the active one. In a match, only those already dealt. */
+        private fun nextPieces(st: GameState): Array<String> =
+            Array(st.match?.queue?.size ?: st.rules.previewCount) { Engine.previewAt(st, it).name }
+
         fun stateBundle(st: GameState, phase: GameSession.Phase, seq: Long): Bundle = Bundle().apply {
             putLong("seq", seq)
             putString("phase", phase.name)
@@ -196,7 +211,23 @@ class AgentApiService : Service() {
             st.active?.let { putString("active", it.type.name); putIntArray("activePos", intArrayOf(it.rot, it.x, it.y)) }
             st.hold?.let { putString("hold", it.name) }
             putBoolean("holdUsed", st.holdUsed)
-            putStringArray("next", Array(st.rules.previewCount) { BagRandomizer.pieceAt(st.rules, st.nextIndex + it).name })
+            putStringArray("next", nextPieces(st))
+            st.match?.let { m ->
+                val r = st.rules.match!!
+                val h = m.history
+                putInt("cap", r.cap)
+                putDouble("limit", r.limit)
+                putInt("openPick", Engine.openPick(st) ?: -1)
+                putIntArray("picks", h.picks.toIntArray())  // the counted picks, oldest first, shapes 0..6
+                putIntArray("since", h.since.toIntArray())
+                putInt("run", h.run)
+                putInt("penaltyLeft", h.penaltyLeft)
+                putBooleanArray("wouldTrigger", MatchRule.wouldTrigger(h, r.limit))
+                putInt("penalties", m.penalties)
+                putInt("fallbacks", m.fallbacks)
+                // While Hold is empty: the bag piece that fills Next if the Player makes its first hold.
+                if (st.hold == null) putString("filler", BagRandomizer.pieceAt(st.rules, st.nextIndex + if (st.active == null) 2 else 1).name)
+            }
             putInt("pieces", st.pieces)
             putInt("lines", st.lines)
             putInt("zenClears", st.zenClears)

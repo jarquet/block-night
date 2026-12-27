@@ -1,6 +1,8 @@
 package pt.tiago.blocknight.core.model
 
 import kotlinx.serialization.Serializable
+import pt.tiago.blocknight.core.rules.MatchHistory
+import pt.tiago.blocknight.core.rules.MatchState
 
 /**
  * Instantâneo do estado lógico de uma partida em curso (PLANO §7.5). As regras não entram: reconstroem-se
@@ -38,6 +40,7 @@ data class GameSnapshot(
     val garbageRows: Int,
     val zenClears: Int,
     val ticks: Long,
+    val match: MatchSnapshot? = null,
 ) {
     /** Reconstrói o estado com as regras dadas. Falha se o instantâneo for de outro nível ou revisão. */
     fun restore(rules: pt.tiago.blocknight.core.model.Rules): GameState {
@@ -75,6 +78,7 @@ data class GameSnapshot(
             zenClears = zenClears,
             ticks = ticks,
             outcome = null,
+            match = match?.restore(),
         )
     }
 
@@ -112,6 +116,7 @@ data class GameSnapshot(
                 garbageRows = state.garbageRows,
                 zenClears = state.zenClears,
                 ticks = state.ticks,
+                match = state.match?.let { MatchSnapshot.of(it) },
             )
         }
 
@@ -121,7 +126,7 @@ data class GameSnapshot(
                 rules.mode.name, rules.speedLevel, rules.previewCount, rules.allowHold, rules.seed, rules.garbageSeed,
                 rules.opening.joinToString("") { it.name }, rules.initialBoard.toIntArray().joinToString(","),
                 rules.objective.toString(), rules.maxPieces, rules.risingGarbage.toString(),
-            ).joinToString("|")
+            ).joinToString("|") + (rules.match?.let { "|${it.cap}|${it.limit}" } ?: "")
             var h = -3750763034362895579L
             for (c in text) h = (h xor c.code.toLong()) * 1099511628211L
             return java.lang.Long.toHexString(h).padStart(16, '0')
@@ -131,3 +136,33 @@ data class GameSnapshot(
 
 @Serializable
 data class ActiveSnapshot(val type: Int, val rot: Int, val x: Int, val y: Int)
+
+/** The Adversary's counted picks, as saved: one digit per pick. */
+@Serializable
+data class HistorySnapshot(
+    val picks: String = "",
+    val since: List<Int> = List(7) { 0 },
+    val run: Int = 0,
+    val penaltyLeft: Int = 0,
+) {
+    fun restore() = MatchHistory(picks.map { it - '0' }, since, run, penaltyLeft)
+
+    companion object {
+        fun of(h: MatchHistory) = HistorySnapshot(h.picks.joinToString(""), h.since, h.run, h.penaltyLeft)
+    }
+}
+
+@Serializable
+data class MatchSnapshot(
+    val history: HistorySnapshot,
+    val queue: List<Int>,
+    val waited: Int = 0,
+    val penalties: Int = 0,
+    val fallbacks: Int = 0,
+) {
+    fun restore() = MatchState(history.restore(), queue.map { PieceType.entries[it] }, waited, penalties, fallbacks)
+
+    companion object {
+        fun of(m: MatchState) = MatchSnapshot(HistorySnapshot.of(m.history), m.queue.map { it.ordinal }, m.waited, m.penalties, m.fallbacks)
+    }
+}

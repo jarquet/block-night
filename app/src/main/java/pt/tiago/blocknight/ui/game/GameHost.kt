@@ -69,7 +69,6 @@ import pt.tiago.blocknight.core.model.GameState
 import pt.tiago.blocknight.core.model.PieceType
 import pt.tiago.blocknight.core.model.Rules
 import pt.tiago.blocknight.core.progress.Settings
-import pt.tiago.blocknight.core.random.BagRandomizer
 import pt.tiago.blocknight.core.rules.Engine
 import pt.tiago.blocknight.game.ClearLabel
 import pt.tiago.blocknight.game.Feedback
@@ -438,7 +437,8 @@ private fun SidePanel(state: GameState, rules: Rules, previewShown: Int, height:
         SideBox(title = stringResource(R.string.hud_next)) {
             for (i in 0 until previewShown) {
                 MiniPiece(
-                    BagRandomizer.pieceAt(rules, state.nextIndex + i),
+                    // In a match, Next stays empty until the Adversary has picked.
+                    if (Engine.openPick(state) != null && state.are == 0) null else Engine.previewAt(state, i),
                     (if (i == 0) GameLayout.MINI_CELL_DP else GameLayout.MINI_NEXT_CELL_DP).dp,
                 )
             }

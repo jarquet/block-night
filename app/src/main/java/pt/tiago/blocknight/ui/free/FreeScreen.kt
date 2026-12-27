@@ -30,7 +30,9 @@ import pt.tiago.blocknight.R
 import pt.tiago.blocknight.core.progress.ModeKeys
 import pt.tiago.blocknight.core.progress.ModeRecord
 import pt.tiago.blocknight.core.progress.Profile
+import pt.tiago.blocknight.core.rules.MatchRule
 import pt.tiago.blocknight.data.FreeSession
+import pt.tiago.blocknight.data.MatchTally
 import pt.tiago.blocknight.ui.components.PrimaryButton
 import pt.tiago.blocknight.ui.components.SecondaryButton
 import pt.tiago.blocknight.ui.components.card
@@ -43,6 +45,9 @@ fun FreeScreen(
     profile: Profile,
     saved: FreeSession?,
     onPlay: (mode: String, startLevel: Int, resume: Boolean) -> Unit,
+    tally: (Double) -> MatchTally,
+    matchLimit: Double,
+    onMatchLimit: (Double) -> Unit,
     onBack: () -> Unit,
 ) {
     var marathonLevel by rememberSaveable { mutableIntStateOf(1) }
@@ -99,10 +104,20 @@ fun FreeScreen(
             stepper = StepperValue(stringResource(R.string.free_speed), marqueeSpeed, 1, 10) { marqueeSpeed = it },
             onPlay = { onPlay(ModeKeys.MARQUEE, marqueeSpeed, false) },
         )
+        val limits = MatchRule.limits
+        val wins = tally(matchLimit)
+        ModeCard(
+            title = stringResource(R.string.free_adversary),
+            caption = stringResource(R.string.free_adversary_caption, FreeRules.MATCH_CAP),
+            best = stringResource(R.string.match_tally, wins.player, wins.adversary),
+            stepper = StepperValue(stringResource(R.string.match_threshold), limits.indexOf(matchLimit), 0, limits.size - 1,
+                FreeRules.percent(matchLimit)) { onMatchLimit(limits[it]) },
+            onPlay = { onPlay(ModeKeys.ADVERSARY, 1, false) },
+        )
     }
 }
 
-private data class StepperValue(val label: String, val value: Int, val min: Int, val max: Int, val onChange: (Int) -> Unit)
+private data class StepperValue(val label: String, val value: Int, val min: Int, val max: Int, val text: String = value.toString(), val onChange: (Int) -> Unit)
 
 @Composable
 private fun ModeCard(
@@ -125,7 +140,7 @@ private fun ModeCard(
                     modifier = Modifier.size(44.dp).card(radius = 12.dp).clickable(enabled = s.value > s.min) { s.onChange(s.value - 1) },
                     contentAlignment = Alignment.Center,
                 ) { Text(text = "−", style = MaterialTheme.typography.titleLarge.copy(color = BlockNightColors.TextStrong)) }
-                Text(text = s.value.toString(), style = MaterialTheme.typography.titleLarge.copy(color = BlockNightColors.TextStrong))
+                Text(text = s.text, style = MaterialTheme.typography.titleLarge.copy(color = BlockNightColors.TextStrong))
                 Box(
                     modifier = Modifier.size(44.dp).card(radius = 12.dp).clickable(enabled = s.value < s.max) { s.onChange(s.value + 1) },
                     contentAlignment = Alignment.Center,
@@ -142,5 +157,6 @@ private fun modeName(mode: String): String = when {
     mode == ModeKeys.SPRINT -> stringResource(R.string.free_sprint)
     mode == ModeKeys.ULTRA -> stringResource(R.string.free_ultra)
     mode == ModeKeys.MARQUEE -> stringResource(R.string.free_marquee)
+    mode == ModeKeys.ADVERSARY -> stringResource(R.string.free_adversary)
     else -> stringResource(R.string.free_zen)
 }

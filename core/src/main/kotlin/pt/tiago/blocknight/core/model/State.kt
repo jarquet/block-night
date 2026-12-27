@@ -1,10 +1,15 @@
 package pt.tiago.blocknight.core.model
 
+import pt.tiago.blocknight.core.rules.MatchRules
+import pt.tiago.blocknight.core.rules.MatchState
+
 /** Modos do motor. Campanha, Sprint e Ultra usam objetivo ou tempo; Zen e Maratona não perdem por topo. */
 enum class Mode {
     CAMPAIGN, MARATHON, SPRINT, ULTRA, ZEN,
     /** Só na versão API: tabuleiro 20 × 40, peças pequenas, sem fim como o Zen (ver o README do agente). */
-    MARQUEE;
+    MARQUEE,
+    /** API build only: an agent picks the pieces, against the one that places them (rules/MatchRule.kt). */
+    ADVERSARY;
 
     /** Sem derrota: um topo atingido remove as linhas de baixo. */
     val endless: Boolean get() = this == ZEN || this == MARQUEE
@@ -46,6 +51,8 @@ data class Rules(
     val objective: Objective?,
     val maxPieces: Int?,
     val risingGarbage: RisingGarbage?,
+    /** Only in [Mode.ADVERSARY]. */
+    val match: MatchRules? = null,
 ) {
     init {
         require(speedLevel in 1..15) { "speedLevel $speedLevel fora de 1..15" }
@@ -120,6 +127,8 @@ data class GameState(
     val zenClears: Int,
     val ticks: Long,
     val outcome: Outcome?,
+    /** Only in [Mode.ADVERSARY]: the dealt pieces and the Adversary's picks. */
+    val match: MatchState? = null,
 ) {
     val isFinished: Boolean get() = outcome != null
 

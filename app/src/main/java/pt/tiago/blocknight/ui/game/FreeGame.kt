@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,8 +26,13 @@ import pt.tiago.blocknight.core.model.GameState
 import pt.tiago.blocknight.core.model.Mode
 import pt.tiago.blocknight.core.model.Objective
 import pt.tiago.blocknight.core.model.Outcome
+import pt.tiago.blocknight.core.model.PieceType
 import pt.tiago.blocknight.core.model.Rules
 import pt.tiago.blocknight.core.progress.FreeResult
+import pt.tiago.blocknight.core.rules.MatchHistory
+import pt.tiago.blocknight.core.rules.MatchRule
+import pt.tiago.blocknight.core.rules.MatchRules
+import pt.tiago.blocknight.data.MatchTally
 import pt.tiago.blocknight.core.progress.ModeKeys
 import pt.tiago.blocknight.core.progress.Settings
 import pt.tiago.blocknight.data.FreeSession
@@ -34,7 +42,11 @@ import java.util.UUID
 
 /** Regras dos modos livres (PLANO §6.3). Sem objetivo de campanha; Sprint é 40 linhas, Ultra é tempo. */
 object FreeRules {
-    fun of(mode: String, startLevel: Int, seed: Long): Rules {
+    /** Player vs Adversary: the pieces the Player must place to win, and the threshold that balances the two. */
+    const val MATCH_CAP = 1000
+    const val MATCH_LIMIT = 0.005
+
+    fun of(mode: String, startLevel: Int, seed: Long, limit: Double = MATCH_LIMIT, history: MatchHistory = MatchHistory()): Rules {
         val base = Rules(
             mode = Mode.ZEN,
             speedLevel = startLevel,
@@ -53,9 +65,13 @@ object FreeRules {
             ModeKeys.SPRINT -> base.copy(mode = Mode.SPRINT, speedLevel = 1, objective = Objective.Lines(40))
             ModeKeys.ULTRA -> base.copy(mode = Mode.ULTRA, speedLevel = 1)
             ModeKeys.MARQUEE -> base.copy(mode = Mode.MARQUEE, initialBoard = Board.empty(MARQUEE_WIDTH, MARQUEE_ROWS))
+            ModeKeys.ADVERSARY -> base.copy(mode = Mode.ADVERSARY, previewCount = 1, match = MatchRules(MATCH_CAP, limit, history))
             else -> base
         }
     }
+
+    /** "0.5%" */
+    fun percent(limit: Double): String = java.math.BigDecimal(limit.toString()).movePointRight(2).stripTrailingZeros().toPlainString() + "%"
 
     fun newSeed(): Long = Random().nextLong()
 
@@ -85,6 +101,7 @@ fun FreeGame(
     startLevel: Int,
     attempt: Int,
     resume: Boolean,
+    limit: Double,
     settings: Settings,
     onFinished: (FreeResult) -> Boolean,
     onExit: () -> Unit,
@@ -96,7 +113,14 @@ fun FreeGame(
     }
     val seed = remember(mode, startLevel, attempt) { saved?.seed ?: FreeRules.newSeed() }
     val sessionId = remember(mode, startLevel, attempt) { saved?.sessionId ?: UUID.randomUUID().toString() }
-    val rules = remember(mode, startLevel, attempt) { FreeRules.of(mode, startLevel, seed) }
+    // Player vs Adversary keeps its own record: the wins, and the picks that count on into the next match.
+    val matches = app.container.matches
+    val versus = mode == ModeKeys.ADVERSARY
+    val matchLimit = remember(mode, startLevel, attempt) { saved?.limit ?: limit }
+    var tally by remember(mode, startLevel, attempt) { mutableStateOf(if (versus) matches.read().tally(matchLimit) else MatchTally()) }
+    val rules = remember(mode, startLevel, attempt) {
+        if (versus) FreeRules.of(mode, startLevel, seed, matchLimit, matches.read().history.restore()) else FreeRules.of(mode, startLevel, seed)
+    }
     val restored = remember(mode, startLevel, attempt) { saved?.let { runCatching { it.snapshot.restore(rules) }.getOrNull() } }
 
     fun toResult(state: GameState): FreeResult = FreeResult(
@@ -120,6 +144,7 @@ fun FreeGame(
         ModeKeys.SPRINT -> stringResource(R.string.free_sprint)
         ModeKeys.ULTRA -> stringResource(R.string.free_ultra)
         ModeKeys.MARQUEE -> stringResource(R.string.free_marquee)
+        ModeKeys.ADVERSARY -> stringResource(R.string.free_adversary)
         else -> stringResource(R.string.free_zen)
     }
     val config = HostConfig(
@@ -131,6 +156,7 @@ fun FreeGame(
             when (mode) {
                 "marathon" -> stringResource(R.string.free_hud_level, state.level)
                 ModeKeys.ZEN, ModeKeys.MARQUEE -> stringResource(R.string.free_hud_speed, state.level)
+                ModeKeys.ADVERSARY -> stringResource(R.string.match_tally, tally.player, tally.adversary)
                 else -> ""
             }
         },
@@ -139,19 +165,29 @@ fun FreeGame(
                 "marathon" -> Counter(state.score.toString(), stringResource(R.string.hud_points_caption))
                 ModeKeys.SPRINT -> Counter(FreeRules.clock(state.ticks), stringResource(R.string.hud_time_caption))
                 ModeKeys.ULTRA -> Counter(FreeRules.clock(maxOf(0L, ULTRA_TICKS - state.ticks)), stringResource(R.string.hud_time_left_caption))
+                ModeKeys.ADVERSARY -> Counter("${state.pieces}", stringResource(R.string.match_cap_caption, FreeRules.MATCH_CAP))
                 else -> Counter(state.lines.toString(), stringResource(R.string.hud_lines_caption))
             }
         },
         showHint = false,
         save = { state ->
             // Marquee Board is not saved: a snapshot holds a standard 10 x 40 board.
-            if (mode != ModeKeys.MARQUEE) runCatching { store.write(FreeSession(sessionId, mode, startLevel, seed, GameSnapshot.of(state))) }
+            if (mode != ModeKeys.MARQUEE) runCatching { store.write(FreeSession(sessionId, mode, startLevel, seed, GameSnapshot.of(state), matchLimit.takeIf { versus })) }
         },
         // Free play has one save. Only clear it when it holds this run: restarting a Marquee Board game,
         // which is never saved, must not throw away a saved Marathon.
         clear = { if (store.read()?.sessionId == sessionId) store.clear() },
         settings = settings,
-        onFinished = { state -> onFinished(toResult(state)) },
+        onFinished = { state ->
+            if (versus) {
+                val ok = matches.finish(sessionId, state)
+                tally = matches.read().tally(matchLimit)
+                if (ok && store.read()?.sessionId == sessionId) store.clear()
+                ok
+            } else {
+                onFinished(toResult(state))
+            }
+        },
     )
 
     GameHost(
@@ -169,6 +205,10 @@ fun FreeGame(
                 onExit = onExit,
                 onRetrySave = retrySave,
             ) {
+                if (versus) {
+                    BodyLine(stringResource(if (won) R.string.match_player_wins else R.string.match_adversary_wins))
+                    BodyLine(stringResource(R.string.match_tally, tally.player, tally.adversary))
+                }
                 if (mode == ModeKeys.SPRINT && won) BodyLine("${stringResource(R.string.result_time)}: ${FreeRules.clock(state.ticks)}")
                 BodyLine("${stringResource(R.string.result_score)}: ${state.score}")
                 BodyLine("${stringResource(R.string.result_lines)}: ${state.lines}")
@@ -188,12 +228,23 @@ fun FreeGame(
 /** Ultra lasts two minutes of 60 Hz ticks. */
 private const val ULTRA_TICKS = 7200L
 
+/** Who picks the next piece, and the shapes that would now cost the Adversary its picks. */
+@Composable
+private fun matchLine(state: GameState): String {
+    val m = state.match ?: return ""
+    val rules = state.rules.match ?: return ""
+    if (m.history.penaltyLeft > 0) return stringResource(R.string.match_player_picks, m.history.penaltyLeft)
+    val barred = remember(m.history) { MatchRule.wouldTrigger(m.history, rules.limit).withIndex().filter { it.value }.map { PieceType.entries[it.index].name } }
+    return stringResource(R.string.match_adversary_picks, FreeRules.percent(rules.limit), barred.joinToString(" ").ifEmpty { "–" })
+}
+
 @Composable
 private fun FreeStats(mode: String, state: GameState) {
     val line = when (mode) {
         "marathon" -> stringResource(R.string.free_hud_marathon, state.lines, state.level)
         ModeKeys.SPRINT -> countText(R.string.free_hud_sprint_one, R.string.free_hud_sprint_other, maxOf(0, 40 - state.lines), maxOf(0, 40 - state.lines))
         ModeKeys.ULTRA -> stringResource(R.string.free_hud_ultra, state.score.toString(), state.lines)
+        ModeKeys.ADVERSARY -> matchLine(state)
         else -> stringResource(R.string.free_hud_zen, state.pieces)
     }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {

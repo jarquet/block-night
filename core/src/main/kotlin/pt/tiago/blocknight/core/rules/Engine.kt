@@ -36,6 +36,8 @@ object Engine {
     const val SOFT_DROP_MULTIPLIER = 20
     const val ULTRA_TICKS = 7200L
     private const val ZEN_CLEAR_ROWS = 10
+    /** Player vs Adversary: how long a spawn waits for the pick, about a second. */
+    const val PICK_WAIT_TICKS = 60
     /** Marquee Board (versão API): um topo atingido remove 7 linhas, cerca de uma letra. */
     const val MARQUEE_CLEAR_ROWS = 7
 
@@ -72,6 +74,10 @@ object Engine {
             zenClears = 0,
             ticks = 0,
             outcome = null,
+            match = rules.match?.let { m ->
+                // A match starts with two pieces from the seeded bag, one to play and one in Next. They are not counted.
+                MatchState(m.start, listOf(BagRandomizer.pieceAt(rules, 0), BagRandomizer.pieceAt(rules, 1)))
+            },
         )
         val events = ArrayList<Event>()
         return spawn(initial, events)
@@ -109,7 +115,16 @@ object Engine {
             }
         }
         if (s.are > 0) s = s.copy(are = s.are - 1)
-        if (s.are == 0) s = spawn(s, events)
+        if (s.are == 0) {
+            val m = s.match
+            if (m != null && openPick(s) != null) {
+                // Never stall: without a pick in time, deal from the bag and do not count it.
+                if (m.waited < PICK_WAIT_TICKS) return s.copy(match = m.copy(waited = m.waited + 1))
+                s = s.copy(match = m.copy(
+                    queue = m.queue + BagRandomizer.pieceAt(s.rules, s.nextIndex + m.queue.size), fallbacks = m.fallbacks + 1))
+            }
+            s = spawn(s, events)
+        }
         return s
     }
 
@@ -260,13 +275,37 @@ object Engine {
 
     fun isGrounded(board: Board, piece: ActivePiece): Boolean = !canPlace(board, piece.copy(y = piece.y - 1))
 
+    /** The piece [i] places ahead in the queue. In a match, only the dealt ones and the first-hold filler are known. */
+    fun previewAt(state: GameState, i: Int): PieceType =
+        state.match?.queue?.getOrNull(i) ?: BagRandomizer.pieceAt(state.rules, state.nextIndex + i)
+
+    /** Player vs Adversary: the queue position waiting for a pick (after a lock, until it is dealt), or null. */
+    fun openPick(state: GameState): Int? {
+        val m = state.match ?: return null
+        return if (state.outcome == null && state.active == null && m.queue.size == 1) state.nextIndex + 1 else null
+    }
+
+    /** Deals [type] into queue position [position]; null if that is not the open one. The rule counts it here. */
+    fun deal(state: GameState, position: Int, type: PieceType): GameState? {
+        val m = state.match ?: return null
+        val limit = state.rules.match?.limit ?: return null
+        if (type.ordinal >= MatchRule.SHAPES || position != openPick(state)) return null
+        val after = MatchRule.record(m.history, type.ordinal, limit)
+        val started = m.history.penaltyLeft == 0 && after.penaltyLeft > 0
+        return state.copy(match = m.copy(history = after, queue = m.queue + type, penalties = m.penalties + if (started) 1 else 0))
+    }
+
     /** Nascimento da peça seguinte. Colisão no nascimento é block out; Zen remove as 10 linhas de baixo. */
     internal fun spawn(state: GameState, events: MutableList<Event>): GameState {
         var s = state
         var attempts = 0
         while (true) {
-            val type = BagRandomizer.pieceAt(s.rules, s.nextIndex)
-            s = s.copy(nextIndex = s.nextIndex + 1)
+            val type = previewAt(s, 0)
+            s = s.copy(nextIndex = s.nextIndex + 1, match = s.match?.let { m ->
+                // The first hold takes Next at once: the piece that then fills Next is from the bag, uncounted.
+                val rest = m.queue.drop(1).ifEmpty { listOf(BagRandomizer.pieceAt(s.rules, s.nextIndex + 1)) }
+                m.copy(queue = rest, waited = 0)
+            })
             val base = ActivePiece(type, 0, Srs.spawnX(type, s.board), Srs.spawnY(type, s.board))
             if (canPlace(s.board, base)) {
                 return placeNewPiece(s, base, events)
@@ -450,6 +489,8 @@ object Engine {
         if (mode.endless) return s
         if (topReached) return end(s, Outcome.Lost(LossReason.LOCK_OUT), events)
         if (overflow) return end(s, Outcome.Lost(LossReason.GARBAGE_OVERFLOW), events)
+        val match = s.rules.match
+        if (match != null && s.pieces >= match.cap) return end(s, Outcome.Won, events)
         val budget = s.rules.maxPieces
         if (budget != null && s.pieces >= budget) return end(s, Outcome.Lost(LossReason.OUT_OF_PIECES), events)
         return s

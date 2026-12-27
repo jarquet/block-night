@@ -71,5 +71,7 @@ object ModeKeys {
     const val ZEN = "zen"
     /** Só na versão API: tabuleiro 20 × 40 para o letreiro do agente; sem estatísticas nem jogo guardado. */
     const val MARQUEE = "marquee"
+    /** API build only: Player vs Adversary. Its wins are kept apart from the profile (data/MatchStore.kt). */
+    const val ADVERSARY = "adversary"
     const val DAILY_HISTORY_LIMIT = 270
 }
