@@ -212,6 +212,8 @@ private fun modeName(mode: String): String = when (mode) {
     "marathon" -> stringResource(R.string.free_marathon)
     ModeKeys.SPRINT -> stringResource(R.string.free_sprint)
     ModeKeys.ULTRA -> stringResource(R.string.free_ultra)
+    ModeKeys.MARQUEE -> stringResource(R.string.free_marquee)
+    ModeKeys.ADVERSARY -> stringResource(R.string.free_adversary)
     else -> stringResource(R.string.free_zen)
 }
 
