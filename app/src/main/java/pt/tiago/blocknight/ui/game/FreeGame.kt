@@ -42,8 +42,8 @@ object FreeRules {
     /** Player vs Adversary: the pieces the Player must place to win, and the dial (how far the odds may
      *  move from random, larger = closer to random) that balances the two in the simulator. */
     const val MATCH_CAP = 4800
-    const val MATCH_DIAL = 0.03
-    val MATCH_DIALS = listOf(0.01, 0.015, 0.02, 0.0225, 0.025, 0.0275, 0.03, 0.0325, 0.035, 0.04, 0.045, 0.05)
+    const val MATCH_DIAL = 0.0335
+    val MATCH_DIALS = listOf(0.01, 0.015, 0.02, 0.0225, 0.025, 0.0275, 0.03, 0.0325, 0.0335, 0.035, 0.04, 0.045, 0.05)
 
     fun of(mode: String, startLevel: Int, seed: Long, dial: Double = MATCH_DIAL): Rules {
         val base = Rules(
