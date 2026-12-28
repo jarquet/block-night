@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,11 +106,16 @@ fun FreeGame(
     onRetry: () -> Unit,
 ) {
     val store = app.container.free
+    // Nobody restarts Player vs Adversary by hand: when Android rebuilds the screen (the phone was turned), the match goes on.
+    var shown by rememberSaveable(mode, startLevel, attempt) { mutableStateOf("") }
+    val rebuilt = remember(mode, startLevel, attempt) { mode == ModeKeys.ADVERSARY && shown.isNotEmpty() }
     val saved = remember(mode, startLevel, attempt) {
-        if (resume) store.read()?.takeIf { it.mode == mode && it.startLevel == startLevel } else null
+        if (rebuilt) store.read()?.takeIf { it.sessionId == shown }
+        else if (resume) store.read()?.takeIf { it.mode == mode && it.startLevel == startLevel } else null
     }
     val seed = remember(mode, startLevel, attempt) { saved?.seed ?: FreeRules.newSeed() }
     val sessionId = remember(mode, startLevel, attempt) { saved?.sessionId ?: UUID.randomUUID().toString() }
+    SideEffect { shown = sessionId }
     // Player vs Adversary keeps its own record of the wins.
     val matches = app.container.matches
     val versus = mode == ModeKeys.ADVERSARY
@@ -174,6 +181,7 @@ fun FreeGame(
         // which is never saved, must not throw away a saved Marathon.
         clear = { if (store.read()?.sessionId == sessionId) store.clear() },
         settings = settings,
+        goOn = rebuilt,
         onFinished = { state ->
             if (versus) {
                 val ok = matches.finish(sessionId, state)

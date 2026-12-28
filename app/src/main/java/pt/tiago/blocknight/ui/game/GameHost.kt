@@ -97,11 +97,12 @@ data class HostConfig(
     val clear: () -> Unit,
     val onFinished: (GameState) -> Boolean,
     val settings: Settings,
+    val goOn: Boolean = false,
 )
 
 /**
  * Host of any match (PLANO §3.3, §7). Ticks run on the frame clock; the UI draws the state and sends
- * commands. A restored match starts paused; a new one starts with the 3-2-1 countdown.
+ * commands. A restored match starts paused, or with the countdown if [HostConfig.goOn]; a new one starts with the 3-2-1 countdown.
  *
  * All match state is keyed by [HostConfig.sessionKey]: a retry or the next floor is a fresh composition, so
  * nothing (result sheet, labels, pause) leaks from the previous session.
@@ -132,7 +133,7 @@ private fun SessionHost(
     val leftHanded = config.settings.leftHanded
     val session = remember {
         val restored = config.restored
-        if (restored != null) GameSession(restored, GameSession.Phase.PAUSED) else GameSession(Engine.newGame(rules))
+        if (restored != null) GameSession(restored, if (config.goOn) GameSession.Phase.COUNTDOWN else GameSession.Phase.PAUSED) else GameSession(Engine.newGame(rules))
     }
     val labels = remember { LabelTimer() }
 
