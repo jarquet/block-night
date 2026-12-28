@@ -25,7 +25,6 @@ object StateHash {
             for (p in m.history.picks) mix(p.toLong())
             for (n in m.history.since) mix(n.toLong())
             mix(m.history.run.toLong())
-            mix(m.history.penaltyLeft.toLong())
         }
         return java.lang.Long.toHexString(h).padStart(16, '0')
     }

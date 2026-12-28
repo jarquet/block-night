@@ -36,7 +36,9 @@ object Engine {
     const val SOFT_DROP_MULTIPLIER = 20
     const val ULTRA_TICKS = 7200L
     private const val ZEN_CLEAR_ROWS = 10
-    /** Player vs Adversary: how long a spawn waits for the pick, about a second. */
+    /** Player vs Adversary: the pause after every lock, line clear or not. Time enough for the agent to answer. */
+    const val MATCH_ARE_TICKS = 3
+    /** Player vs Adversary: how long a spawn waits for the odds, about a second. */
     const val PICK_WAIT_TICKS = 60
     /** Marquee Board (versão API): um topo atingido remove 7 linhas, cerca de uma letra. */
     const val MARQUEE_CLEAR_ROWS = 7
@@ -74,9 +76,9 @@ object Engine {
             zenClears = 0,
             ticks = 0,
             outcome = null,
-            match = rules.match?.let { m ->
+            match = rules.match?.let {
                 // A match starts with two pieces from the seeded bag, one to play and one in Next. They are not counted.
-                MatchState(m.start, listOf(BagRandomizer.pieceAt(rules, 0), BagRandomizer.pieceAt(rules, 1)))
+                MatchState(MatchHistory(), listOf(BagRandomizer.pieceAt(rules, 0), BagRandomizer.pieceAt(rules, 1)))
             },
         )
         val events = ArrayList<Event>()
@@ -118,7 +120,7 @@ object Engine {
         if (s.are == 0) {
             val m = s.match
             if (m != null && openPick(s) != null) {
-                // Never stall: without a pick in time, deal from the bag and do not count it.
+                // Never stall: without odds in time, deal from the bag and do not count it.
                 if (m.waited < PICK_WAIT_TICKS) return s.copy(match = m.copy(waited = m.waited + 1))
                 s = s.copy(match = m.copy(
                     queue = m.queue + BagRandomizer.pieceAt(s.rules, s.nextIndex + m.queue.size), fallbacks = m.fallbacks + 1))
@@ -279,20 +281,19 @@ object Engine {
     fun previewAt(state: GameState, i: Int): PieceType =
         state.match?.queue?.getOrNull(i) ?: BagRandomizer.pieceAt(state.rules, state.nextIndex + i)
 
-    /** Player vs Adversary: the queue position waiting for a pick (after a lock, until it is dealt), or null. */
+    /** Player vs Adversary: the queue position waiting for the odds (after a lock, until it is dealt), or null. */
     fun openPick(state: GameState): Int? {
         val m = state.match ?: return null
         return if (state.outcome == null && state.active == null && m.queue.size == 1) state.nextIndex + 1 else null
     }
 
-    /** Deals [type] into queue position [position]; null if that is not the open one. The rule counts it here. */
-    fun deal(state: GameState, position: Int, type: PieceType): GameState? {
+    /** Draws the piece for queue position [position] from the Adversary's [odds]; null if that is not the open one. */
+    fun deal(state: GameState, position: Int, odds: List<Double>): GameState? {
         val m = state.match ?: return null
-        val limit = state.rules.match?.limit ?: return null
-        if (type.ordinal >= MatchRule.SHAPES || position != openPick(state)) return null
-        val after = MatchRule.record(m.history, type.ordinal, limit)
-        val started = m.history.penaltyLeft == 0 && after.penaltyLeft > 0
-        return state.copy(match = m.copy(history = after, queue = m.queue + type, penalties = m.penalties + if (started) 1 else 0))
+        if (!MatchRule.valid(odds) || position != openPick(state)) return null
+        val shape = MatchRule.draw(state.rules.seed, position, odds)
+        return state.copy(match = m.copy(history = MatchRule.record(m.history, shape), queue = m.queue + PieceType.entries[shape],
+            evidence = m.evidence + MatchRule.evidence(odds, shape)))
     }
 
     /** Nascimento da peça seguinte. Colisão no nascimento é block out; Zen remove as 10 linhas de baixo. */
@@ -453,7 +454,7 @@ object Engine {
         var s = state.copy(
             board = board,
             active = null,
-            are = ARE_TICKS + if (n > 0) LINE_CLEAR_DELAY_TICKS else 0,
+            are = if (state.match != null) MATCH_ARE_TICKS else ARE_TICKS + if (n > 0) LINE_CLEAR_DELAY_TICKS else 0,
             lockTimer = 0,
             resets = 0,
             gravityAcc = 0,

@@ -15,5 +15,5 @@ class AppContainer(context: Context) {
     /** The daily challenge keeps its own saved match, so it never replaces a saved campaign floor. */
     val daily = CampaignStore(File(context.filesDir, "daily.json"))
     val free = FreeStore(File(context.filesDir, "free.json"))
-    val matches = pt.tiago.blocknight.data.MatchStore(File(context.filesDir, "match.json"), File(context.filesDir, "matches.csv"))
+    val matches = pt.tiago.blocknight.data.MatchStore(File(context.filesDir, "match_dial.json"), File(context.filesDir, "matches_dial.csv"))
 }

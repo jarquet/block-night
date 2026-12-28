@@ -36,9 +36,9 @@ class GameSession(initial: GameState, startPhase: Phase = Phase.COUNTDOWN) {
         return true
     }
 
-    /** Player vs Adversary: the agent's pick for queue position [position]. False if that position is not open. */
-    fun pick(position: Int, type: pt.tiago.blocknight.core.model.PieceType): Boolean {
-        state = Engine.deal(state, position, type) ?: return false
+    /** Player vs Adversary: the agent's odds for queue position [position]; the piece is drawn at once. False if that position is not open. */
+    fun pick(position: Int, odds: List<Double>): Boolean {
+        state = Engine.deal(state, position, odds) ?: return false
         return true
     }
 

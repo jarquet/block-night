@@ -81,9 +81,9 @@ class AgentApiService : Service() {
     private fun handle(msg: Message) {
         when (msg.what) {
             MSG_PICK -> {
-                val shape = msg.data.getString("shape")
-                val type = PieceType.TETROMINOES.firstOrNull { it.name == shape } ?: return
-                session?.get()?.pick(msg.data.getInt("position", -1), type)
+                val odds = msg.data.getDoubleArray("odds")?.toList() ?: return
+                // Tell the agent at once which piece came, so that it can plan during the pause.
+                if (session?.get()?.pick(msg.data.getInt("position", -1), odds) == true) publishNow()
             }
             MSG_REGISTER -> { client = msg.replyTo; lastSent = null; linkAgent(msg.sendingUid); publishNow() }
             MSG_COMMANDS -> {
@@ -216,17 +216,13 @@ class AgentApiService : Service() {
                 val r = st.rules.match!!
                 val h = m.history
                 putInt("cap", r.cap)
-                putDouble("limit", r.limit)
+                putDouble("dial", r.dial)
                 putInt("openPick", Engine.openPick(st) ?: -1)
-                putIntArray("picks", h.picks.toIntArray())  // the counted picks, oldest first, shapes 0..6
+                putIntArray("picks", h.picks.toIntArray())  // the drawn pieces, oldest first, shapes 0..6
                 putIntArray("since", h.since.toIntArray())
                 putInt("run", h.run)
-                putInt("penaltyLeft", h.penaltyLeft)
-                putBooleanArray("wouldTrigger", MatchRule.wouldTrigger(h, r.limit))
-                putInt("penalties", m.penalties)
+                putDouble("evidence", m.evidence)
                 putInt("fallbacks", m.fallbacks)
-                // While Hold is empty: the bag piece that fills Next if the Player makes its first hold.
-                if (st.hold == null) putString("filler", BagRandomizer.pieceAt(st.rules, st.nextIndex + if (st.active == null) 2 else 1).name)
             }
             putInt("pieces", st.pieces)
             putInt("lines", st.lines)

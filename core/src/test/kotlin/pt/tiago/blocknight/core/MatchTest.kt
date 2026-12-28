@@ -3,11 +3,6 @@ package pt.tiago.blocknight.core
 import org.junit.Assert
 import org.junit.Test
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import pt.tiago.blocknight.core.model.Board
 import pt.tiago.blocknight.core.model.Command
 import pt.tiago.blocknight.core.model.GameSnapshot
@@ -20,44 +15,71 @@ import pt.tiago.blocknight.core.model.Rules
 import pt.tiago.blocknight.core.model.StateHash
 import pt.tiago.blocknight.core.random.BagRandomizer
 import pt.tiago.blocknight.core.rules.Engine
-import pt.tiago.blocknight.core.rules.MatchHistory
 import pt.tiago.blocknight.core.rules.MatchRule
 import pt.tiago.blocknight.core.rules.MatchRules
 
-/** Player vs Adversary: the rule against the simulator's vectors, and the queue it deals into. */
+/** Player vs Adversary: the draw from the odds, and the queue it deals into. */
 class MatchTest {
-    private fun rules(cap: Int = 1000, limit: Double = 0.01, start: MatchHistory = MatchHistory(), mode: Mode = Mode.ADVERSARY) = Rules(
-        mode = mode, speedLevel = 1, previewCount = 1, allowHold = true, seed = 42, garbageSeed = 1, opening = emptyList(),
+    private fun rules(cap: Int = 1000, dial: Double = 0.03, mode: Mode = Mode.ADVERSARY) = Rules(
+        mode = mode, speedLevel = 1, previewCount = 1, allowHold = mode != Mode.ADVERSARY, seed = 42, garbageSeed = 1, opening = emptyList(),
         initialBoard = Board.empty(), objective = null, maxPieces = null, risingGarbage = null,
-        match = if (mode == Mode.ADVERSARY) MatchRules(cap, limit, start) else null)
+        match = if (mode == Mode.ADVERSARY) MatchRules(cap, dial) else null)
 
     private fun GameState.tick(vararg c: Command) = Engine.step(this, c.toList()).state
     private fun GameState.lock() = tick(Command.HARD_DROP)
-    private fun GameState.dealt(t: PieceType) = assertNotNull(Engine.deal(this, assertNotNull(Engine.openPick(this)), t))
+    private fun GameState.dealt(t: PieceType) = assertNotNull(Engine.deal(this, assertNotNull(Engine.openPick(this)), sure(t)))
     private fun GameState.untilSpawn(): GameState { var s = this; repeat(200) { if (s.active == null && !s.isFinished) s = s.tick() }; return s }
 
+    private fun sure(t: PieceType) = List(7) { if (it == t.ordinal) 1.0 else 0.0 }
+
     @Test
-    fun ruleMatchesTheSimulator() {
-        val text = MatchTest::class.java.getResource("/match_rule.json")!!.readText()
-        var picks = 0
-        var penalties = 0
-        for (case in Json.parseToJsonElement(text).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }) {
-            val limit = case.getValue("limit").jsonPrimitive.double
-            val left = case.getValue("left").jsonPrimitive.content
-            val would = case.getValue("would").jsonArray
-            var h = MatchHistory()
-            case.getValue("picks").jsonPrimitive.content.forEachIndexed { i, c ->
-                val mask = MatchRule.wouldTrigger(h, limit).foldIndexed(0) { s, acc, w -> if (w) acc or (1 shl s) else acc }
-                assertEquals(would[i].jsonPrimitive.int, mask, "${case["style"]} at $limit, pick $i")
-                val before = h.penaltyLeft
-                h = MatchRule.record(h, c - '0', limit)
-                assertEquals(left[i] - '0', h.penaltyLeft, "${case["style"]} at $limit, penalty after pick $i")
-                if (before == 0 && h.penaltyLeft > 0) penalties++
-                picks++
-            }
+    fun drawsFollowTheOdds() {
+        val odds = listOf(0.05, 0.1, 0.1, 0.3, 0.25, 0.2, 0.0)
+        val n = 100_000
+        val counts = IntArray(7)
+        for (i in 0 until n) counts[MatchRule.draw(42, i, odds)]++
+        for (s in 0 until 7) assertTrue(kotlin.math.abs(counts[s] / n.toDouble() - odds[s]) < 0.006, "shape $s: ${counts[s]}")
+        assertEquals(0, counts[6])
+        // Neighbouring positions are independent: the same shape twice as often as the odds say.
+        val same = (1 until n).count { MatchRule.draw(42, it, odds) == MatchRule.draw(42, it - 1, odds) } / n.toDouble()
+        assertTrue(kotlin.math.abs(same - odds.sumOf { it * it }) < 0.006, "$same")
+        assertEquals((0 until 50).map { MatchRule.draw(7, it, odds) }, (0 until 50).map { MatchRule.draw(7, it, odds) })
+        assertNotEquals((0 until 50).map { MatchRule.draw(7, it, odds) }, (0 until 50).map { MatchRule.draw(8, it, odds) })
+    }
+
+    @Test
+    fun badOddsAreRefusedAndEvidenceAddsUp() {
+        val open = Engine.newGame(rules()).lock()
+        for (bad in listOf(List(6) { 1 / 6.0 }, List(7) { 1.0 }, List(7) { Double.NaN }, listOf(-0.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0)))
+            assertNull(Engine.deal(open, 2, bad))
+        assertTrue(kotlin.math.abs(assertNotNull(Engine.deal(open, 2, List(7) { 1 / 7.0 })).match!!.evidence) < 1e-9)
+        val one = open.dealt(PieceType.S).untilSpawn().lock().dealt(PieceType.S)
+        assertTrue(kotlin.math.abs(one.match!!.evidence - 2 * kotlin.math.log10(7.0)) < 1e-9)
+        assertEquals(2, one.match!!.history.run)
+    }
+
+    @Test
+    fun thePauseIsShortOnlyInAMatch() {
+        fun pause(s: GameState): Int { var x = s; var t = 0; while (x.active == null) { x = x.tick(); t++ }; return t }
+        assertEquals(Engine.MATCH_ARE_TICKS, pause(Engine.newGame(rules()).lock().dealt(PieceType.T)))
+        assertEquals(Engine.ARE_TICKS, pause(Engine.newGame(rules(mode = Mode.ZEN)).lock()))
+        // A line clear adds no pause in a match, and still does elsewhere.
+        val almost = Board.empty().edit { c -> for (x in 0 until 10) if (x !in 3..6) c[x] = 1 }
+        fun clear(mode: Mode): GameState {
+            var g = Engine.newGame(rules(mode = mode).copy(initialBoard = almost))
+            g = g.copy(active = g.active!!.copy(type = PieceType.I, rot = 0, x = 3, y = 10)).lock()
+            assertEquals(1, g.lines)
+            return if (mode == Mode.ADVERSARY) g.dealt(PieceType.T) else g
         }
-        println("match rule: $picks picks, $penalties penalties")
-        assertTrue(picks > 10_000 && penalties > 100)
+        assertEquals(Engine.MATCH_ARE_TICKS, pause(clear(Mode.ADVERSARY)))
+        assertEquals(Engine.ARE_TICKS + Engine.LINE_CLEAR_DELAY_TICKS, pause(clear(Mode.ZEN)))
+    }
+
+    @Test
+    fun aMatchHasNoHold() {
+        val s = Engine.newGame(rules()).tick(Command.HOLD)
+        assertNull(s.hold)
+        assertEquals(BagRandomizer.pieceAt(s.rules, 0), s.active!!.type)
     }
 
     @Test
@@ -68,9 +90,8 @@ class MatchTest {
         assertNull(Engine.openPick(s))
         val locked = s.lock()
         assertEquals(2, Engine.openPick(locked))
-        assertNull(Engine.deal(locked, 1, PieceType.S), "a position already filled")
-        assertNull(Engine.deal(locked, 3, PieceType.S), "a position not open yet")
-        assertNull(Engine.deal(locked, 2, PieceType.MONO), "not one of the seven")
+        assertNull(Engine.deal(locked, 1, sure(PieceType.S)), "a position already filled")
+        assertNull(Engine.deal(locked, 3, sure(PieceType.S)), "a position not open yet")
         val dealt = locked.dealt(PieceType.S)
         assertNull(Engine.openPick(dealt))
         assertEquals(listOf(PieceType.S.ordinal), dealt.match!!.history.picks)
@@ -92,38 +113,6 @@ class MatchTest {
     }
 
     @Test
-    fun theFirstHoldTakesNextAndTheBagFillsIt() {
-        val s = Engine.newGame(rules())
-        val held = s.tick(Command.HOLD)
-        assertEquals(s.active!!.type, held.hold)
-        assertEquals(BagRandomizer.pieceAt(s.rules, 1), held.active!!.type)
-        assertEquals(BagRandomizer.pieceAt(s.rules, 2), Engine.previewAt(held, 0))
-        assertEquals(emptyList<Int>(), held.match!!.history.picks)
-        val locked = held.lock()
-        assertEquals(3, Engine.openPick(locked))
-        // A later hold swaps, and leaves the queue alone.
-        val later = locked.dealt(PieceType.T).untilSpawn().tick(Command.HOLD)
-        assertEquals(PieceType.T, Engine.previewAt(later, 0))
-    }
-
-    @Test
-    fun penaltyPicksAreNotCountedAndDoNotStack() {
-        // 4 S in a row are allowed at 1%, a fifth is not (sim: a run of 5 is less than 1% likely in 280).
-        val fair = MatchHistory(List(280) { (it * 3) % 7 }, List(7) { it }, 1)
-        val limit = 0.01
-        var h = fair
-        repeat(20) { if (h.penaltyLeft == 0) h = MatchRule.record(h, 3, limit) }
-        assertEquals(MatchRule.PENALTY_PICKS, h.penaltyLeft)
-        val counted = h.picks
-        repeat(MatchRule.PENALTY_PICKS) {
-            assertFalse(MatchRule.wouldTrigger(h, limit).any { it })
-            h = MatchRule.record(h, 3, limit)
-            assertEquals(counted, h.picks)
-        }
-        assertEquals(0, h.penaltyLeft)
-    }
-
-    @Test
     fun thePlayerWinsAtTheCapAndLosesOnATopOut() {
         var s = Engine.newGame(rules(cap = 3))
         repeat(2) { s = s.lock().dealt(PieceType.O).untilSpawn() }
@@ -139,15 +128,10 @@ class MatchTest {
     }
 
     @Test
-    fun aMatchSurvivesSavingMidPenaltyAndWithAnOpenPick() {
-        val start = MatchHistory(List(280) { (it * 3) % 7 }, List(7) { it }, 1, penaltyLeft = 2)
-        val r = rules(start = start)
-        val open = Engine.newGame(r).lock()
-        val inPenalty = open.dealt(PieceType.I)
-        assertEquals(1, inPenalty.match!!.history.penaltyLeft)
-        for (s in listOf(open, inPenalty, inPenalty.untilSpawn())) {
+    fun aMatchSurvivesSavingWithAnOpenPick() {
+        val open = Engine.newGame(rules()).lock().dealt(PieceType.I).untilSpawn().lock()
+        for (s in listOf(open, open.dealt(PieceType.I), open.dealt(PieceType.Z).untilSpawn())) {
             val json = Json.encodeToString(GameSnapshot.serializer(), GameSnapshot.of(s))
-            // The rules of a resumed match need not know the history it started with.
             val back = Json.decodeFromString(GameSnapshot.serializer(), json).restore(rules())
             assertEquals(s.copy(rules = back.rules), back)
             assertEquals(StateHash.of(s), StateHash.of(back))
@@ -160,7 +144,7 @@ class MatchTest {
         val s = Engine.newGame(rules(mode = Mode.ZEN))
         assertNull(s.match)
         assertNull(Engine.openPick(s.lock()))
-        assertNull(Engine.deal(s.lock(), 2, PieceType.S))
+        assertNull(Engine.deal(s.lock(), 2, sure(PieceType.S)))
         for (i in 0 until 3) assertEquals(BagRandomizer.pieceAt(s.rules, 1 + i), Engine.previewAt(s, i))
         val json = Json.encodeToString(GameSnapshot.serializer(), GameSnapshot.of(s))
         assertFalse("match" in json)

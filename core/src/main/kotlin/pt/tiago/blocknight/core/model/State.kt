@@ -8,7 +8,7 @@ enum class Mode {
     CAMPAIGN, MARATHON, SPRINT, ULTRA, ZEN,
     /** Só na versão API: tabuleiro 20 × 40, peças pequenas, sem fim como o Zen (ver o README do agente). */
     MARQUEE,
-    /** API build only: an agent picks the pieces, against the one that places them (rules/MatchRule.kt). */
+    /** API build only: an agent sets the odds of the pieces, against the one that places them (rules/MatchRule.kt). */
     ADVERSARY;
 
     /** Sem derrota: um topo atingido remove as linhas de baixo. */
@@ -127,7 +127,7 @@ data class GameState(
     val zenClears: Int,
     val ticks: Long,
     val outcome: Outcome?,
-    /** Only in [Mode.ADVERSARY]: the dealt pieces and the Adversary's picks. */
+    /** Only in [Mode.ADVERSARY]: the dealt pieces and those drawn from the Adversary's odds. */
     val match: MatchState? = null,
 ) {
     val isFinished: Boolean get() = outcome != null

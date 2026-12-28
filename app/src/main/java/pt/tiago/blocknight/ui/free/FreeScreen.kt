@@ -30,7 +30,6 @@ import pt.tiago.blocknight.R
 import pt.tiago.blocknight.core.progress.ModeKeys
 import pt.tiago.blocknight.core.progress.ModeRecord
 import pt.tiago.blocknight.core.progress.Profile
-import pt.tiago.blocknight.core.rules.MatchRule
 import pt.tiago.blocknight.data.FreeSession
 import pt.tiago.blocknight.data.MatchTally
 import pt.tiago.blocknight.ui.components.PrimaryButton
@@ -46,8 +45,8 @@ fun FreeScreen(
     saved: FreeSession?,
     onPlay: (mode: String, startLevel: Int, resume: Boolean) -> Unit,
     tally: (Double) -> MatchTally,
-    matchLimit: Double,
-    onMatchLimit: (Double) -> Unit,
+    matchDial: Double,
+    onMatchDial: (Double) -> Unit,
     onBack: () -> Unit,
 ) {
     var marathonLevel by rememberSaveable { mutableIntStateOf(1) }
@@ -104,14 +103,14 @@ fun FreeScreen(
             stepper = StepperValue(stringResource(R.string.free_speed), marqueeSpeed, 1, 10) { marqueeSpeed = it },
             onPlay = { onPlay(ModeKeys.MARQUEE, marqueeSpeed, false) },
         )
-        val limits = MatchRule.limits
-        val wins = tally(matchLimit)
+        val dials = FreeRules.MATCH_DIALS
+        val wins = tally(matchDial)
         ModeCard(
             title = stringResource(R.string.free_adversary),
             caption = stringResource(R.string.free_adversary_caption, FreeRules.MATCH_CAP),
             best = stringResource(R.string.match_tally, wins.player, wins.adversary),
-            stepper = StepperValue(stringResource(R.string.match_threshold), limits.indexOf(matchLimit), 0, limits.size - 1,
-                FreeRules.percent(matchLimit)) { onMatchLimit(limits[it]) },
+            stepper = StepperValue(stringResource(R.string.match_dial), dials.indexOf(matchDial), 0, dials.size - 1,
+                matchDial.toString()) { onMatchDial(dials[it]) },
             onPlay = { onPlay(ModeKeys.ADVERSARY, 1, false) },
         )
     }

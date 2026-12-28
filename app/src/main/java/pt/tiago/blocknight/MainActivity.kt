@@ -101,7 +101,7 @@ fun AppRoot(app: App) {
                 .onFailure { settingsStatus = importFailed }
         }
     }
-    var matchLimit by rememberSaveable { mutableStateOf(pt.tiago.blocknight.ui.game.FreeRules.MATCH_LIMIT) }  // Player vs Adversary
+    var matchDial by rememberSaveable { mutableStateOf(pt.tiago.blocknight.ui.game.FreeRules.MATCH_DIAL) }  // Player vs Adversary
     var freeSave by remember { mutableStateOf<FreeSession?>(null) }
 
     LaunchedEffect(Unit) {
@@ -209,8 +209,8 @@ fun AppRoot(app: App) {
                 screen = Screen.FreeGame(mode, level, attempt, resume)
             },
             tally = { container.matches.read().tally(it) },
-            matchLimit = matchLimit,
-            onMatchLimit = { matchLimit = it },
+            matchDial = matchDial,
+            onMatchDial = { matchDial = it },
             onBack = { screen = Screen.Home },
         )
         is Screen.FreeGame -> FreeGame(
@@ -220,7 +220,7 @@ fun AppRoot(app: App) {
             startLevel = current.startLevel,
             attempt = current.attempt,
             resume = current.resume,
-            limit = matchLimit,
+            dial = matchDial,
             settings = profile.settings,
             onFinished = { commitFree(it) },
             onExit = {

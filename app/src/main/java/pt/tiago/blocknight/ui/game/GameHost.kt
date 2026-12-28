@@ -167,7 +167,7 @@ private fun SessionHost(
                 val events = session.frame(now)
                 events.forEach { event ->
                     feedback.onEvent(event)
-                    if (event is Event.Locked) saveSnapshot()
+                    if (event is Event.Locked && (session.state.match == null || session.state.pieces % 50 == 0)) saveSnapshot()  // matches go fast
                 }
                 labels.onEvents(events, now)
                 if (session.phase == GameSession.Phase.RESULT && finished == null && session.state.outcome != null) {
@@ -437,7 +437,7 @@ private fun SidePanel(state: GameState, rules: Rules, previewShown: Int, height:
         SideBox(title = stringResource(R.string.hud_next)) {
             for (i in 0 until previewShown) {
                 MiniPiece(
-                    // In a match, Next stays empty until the Adversary has picked.
+                    // In a match, Next stays empty until the piece is drawn.
                     if (Engine.openPick(state) != null && state.are == 0) null else Engine.previewAt(state, i),
                     (if (i == 0) GameLayout.MINI_CELL_DP else GameLayout.MINI_NEXT_CELL_DP).dp,
                 )

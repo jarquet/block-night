@@ -126,7 +126,7 @@ data class GameSnapshot(
                 rules.mode.name, rules.speedLevel, rules.previewCount, rules.allowHold, rules.seed, rules.garbageSeed,
                 rules.opening.joinToString("") { it.name }, rules.initialBoard.toIntArray().joinToString(","),
                 rules.objective.toString(), rules.maxPieces, rules.risingGarbage.toString(),
-            ).joinToString("|") + (rules.match?.let { "|${it.cap}|${it.limit}" } ?: "")
+            ).joinToString("|") + (rules.match?.let { "|${it.cap}|dial ${it.dial}" } ?: "")
             var h = -3750763034362895579L
             for (c in text) h = (h xor c.code.toLong()) * 1099511628211L
             return java.lang.Long.toHexString(h).padStart(16, '0')
@@ -137,18 +137,17 @@ data class GameSnapshot(
 @Serializable
 data class ActiveSnapshot(val type: Int, val rot: Int, val x: Int, val y: Int)
 
-/** The Adversary's counted picks, as saved: one digit per pick. */
+/** The drawn pieces of a match, as saved: one digit per piece. */
 @Serializable
 data class HistorySnapshot(
     val picks: String = "",
     val since: List<Int> = List(7) { 0 },
     val run: Int = 0,
-    val penaltyLeft: Int = 0,
 ) {
-    fun restore() = MatchHistory(picks.map { it - '0' }, since, run, penaltyLeft)
+    fun restore() = MatchHistory(picks.map { it - '0' }, since, run)
 
     companion object {
-        fun of(h: MatchHistory) = HistorySnapshot(h.picks.joinToString(""), h.since, h.run, h.penaltyLeft)
+        fun of(h: MatchHistory) = HistorySnapshot(h.picks.joinToString(""), h.since, h.run)
     }
 }
 
@@ -157,12 +156,12 @@ data class MatchSnapshot(
     val history: HistorySnapshot,
     val queue: List<Int>,
     val waited: Int = 0,
-    val penalties: Int = 0,
     val fallbacks: Int = 0,
+    val evidence: Double = 0.0,
 ) {
-    fun restore() = MatchState(history.restore(), queue.map { PieceType.entries[it] }, waited, penalties, fallbacks)
+    fun restore() = MatchState(history.restore(), queue.map { PieceType.entries[it] }, waited, fallbacks, evidence)
 
     companion object {
-        fun of(m: MatchState) = MatchSnapshot(HistorySnapshot.of(m.history), m.queue.map { it.ordinal }, m.waited, m.penalties, m.fallbacks)
+        fun of(m: MatchState) = MatchSnapshot(HistorySnapshot.of(m.history), m.queue.map { it.ordinal }, m.waited, m.fallbacks, m.evidence)
     }
 }

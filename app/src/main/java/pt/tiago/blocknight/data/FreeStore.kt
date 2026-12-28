@@ -14,8 +14,8 @@ data class FreeSession(
     val startLevel: Int,
     val seed: Long,
     val snapshot: GameSnapshot,
-    /** Player vs Adversary: the threshold of this match. */
-    val limit: Double? = null,
+    /** Player vs Adversary: the dial of this match. */
+    val dial: Double? = null,
 )
 
 /** Uma sessão livre por vez, como a campanha. */
